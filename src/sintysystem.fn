@@ -1,0 +1,135 @@
+package sintysystem
+
+extern c fn clockNative(&synchronized i32) i32 as sintysystem_clock
+extern c fn rtcReadNative(
+    &year i64,
+    &month i64,
+    &day i64,
+    &hour i64,
+    &minute i64,
+    &second i64
+) i32 as sintysystem_rtc_read
+extern c fn rtcWriteNative(
+    year i64,
+    month i64,
+    day i64,
+    hour i64,
+    minute i64,
+    second i64
+) i32 as sintysystem_rtc_write
+extern c fn serviceControlNative(
+    verb String,
+    unit String
+) i32 as sintysystem_service_control
+extern c fn serviceStateNative(
+    unit String,
+    &code i32
+) String as sintysystem_service_state
+
+// Why the system library could not do what it was asked.
+enum Error {
+    // The thing asked about is not there: no clock chip, no service
+    // manager.
+    NotFound
+    // This user may not do it.
+    Permission
+    // The arguments make no sense.
+    Invalid
+    // The kernel gave another error, kept as its number.
+    Other(i32)
+}
+
+fn errorFor(code i32) Error {
+    if code == 2 || code == 6 || code == 19 return .NotFound
+    if code == 1 || code == 13 return .Permission
+    if code == 22 return .Invalid
+    .Other(code)
+}
+
+fn check(code i32) Result<void, Error> {
+    if code == 0 return .Ok
+    .Err(errorFor(code))
+}
+
+// Says an error in a few words for a log line.
+fn Describe(error Error) String {
+    match error {
+        NotFound: "not available"
+        Permission: "permission denied"
+        Invalid: "invalid argument"
+        Other(code): "system error"
+    }
+}
+
+// Reports whether the kernel holds the clock of the system to be
+// synchronized with a time source.
+fn ClockSynchronized() Result<bool, Error> {
+    var synchronized i32 = 0
+    const code = clockNative(&synchronized)
+    if code != 0 return .Err(errorFor(code))
+    .Ok(synchronized != 0)
+}
+
+// What the clock chip of the machine shows: a date and a time of day
+// with no time zone.
+struct ChipTime {
+    // Holds the year in full, as in 2026.
+    Year i64
+    // Counts from 1 for January.
+    Month i64
+    // Counts the day of the month from 1.
+    Day i64
+    // Counts the hour from 0 to 23.
+    Hour i64
+    // Counts the minute from 0 to 59.
+    Minute i64
+    // Counts the second from 0 to 59.
+    Second i64
+}
+
+// Reads the clock chip of the machine.
+fn ReadChip() Result<ChipTime, Error> {
+    var year i64 = 0
+    var month i64 = 0
+    var day i64 = 0
+    var hour i64 = 0
+    var minute i64 = 0
+    var second i64 = 0
+    const code = rtcReadNative(&year, &month, &day, &hour, &minute, &second)
+    if code != 0 return .Err(errorFor(code))
+    .Ok(ChipTime {
+        Year = year
+        Month = month
+        Day = day
+        Hour = hour
+        Minute = minute
+        Second = second
+    })
+}
+
+// Sets the clock chip of the machine.
+fn WriteChip(moment ChipTime) Result<void, Error> {
+    check(rtcWriteNative(
+            moment.Year,
+            moment.Month,
+            moment.Day,
+            moment.Hour,
+            moment.Minute,
+            moment.Second
+        ))
+}
+
+// Asks the service manager to do something with a unit: `start`, `stop`,
+// `restart`.
+fn ControlService(verb String, unit String) Result<void, Error> {
+    check(serviceControlNative(verb, unit))
+}
+
+// Asks the service manager for the state of a unit, such as `active` or
+// `inactive`.
+fn ServiceState(unit String) Result<String, Error> {
+    var code i32 = 0
+    const state = serviceStateNative(unit, &code)
+    if code != 0 return .Err(errorFor(code))
+    .Ok(state)
+}

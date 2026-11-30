@@ -1,0 +1,4 @@
+format foundation.lock/v1
+root sintysystem 0.1.0
+target linux
+foreign c sintysystem-native 0.1.0 path native abi c/v1 sha256:cf605d4cb2fa41046763ab7c7a6012b549e60e2340316ff1700345a581320ec3

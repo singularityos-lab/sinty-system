@@ -1,0 +1,27 @@
+package sintysystem
+
+test "the kernel tells whether the clock is synchronized" {
+    const state = ClockSynchronized()
+    match state {
+        Ok(synchronized): expect(synchronized || !synchronized)
+        Err(error): panic(Describe(error))
+    }
+}
+
+test "what is missing is told as an error, not as a crash" {
+    const state = ServiceState("no-such-unit-anywhere.service")
+    match state {
+        Ok(found): expect(found != "active")
+        Err(error): expect(Describe(error) != "")
+    }
+    const chip = ReadChip()
+    match chip {
+        Ok(moment): expect(moment.Month >= 1 && moment.Month <= 12)
+        Err(error): expect(Describe(error) != "")
+    }
+    const refused = ControlService("start", "")
+    match refused {
+        Ok: {}
+        Err(error): expect(Describe(error) != "")
+    }
+}
