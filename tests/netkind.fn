@@ -1,0 +1,101 @@
+package netkind
+
+import linux
+import std.env
+import std.fs
+import std.text
+
+fn scratch(name String) String {
+    var base = "/tmp"
+    const configured = env.Get("TMPDIR") else {
+        return base + "/netkind-" + name
+    }
+    match configured {
+        Some(path): {
+            base = text.Copy(path)
+        }
+        None: {}
+    }
+    base + "/netkind-" + name
+}
+
+fn put(dir String, content String) void {
+    writeFile(dir + "/network-kind", content) else {
+        panic("cannot write the kind")
+    }
+}
+
+fn fresh(dir String) void {
+    makeAll(dir) else {
+        panic("cannot make the directory")
+    }
+    // A kind left by an earlier run is removed; none is the same.
+    discard linux.RemovePath(dir + "/network-kind")
+}
+
+fn shown(found Option<Kind>) String {
+    match found {
+        None: "nothing"
+        Some(kind): Name(kind)
+    }
+}
+
+test "unknown kinds count as public" {
+    expect(Name(Parse("home\n")) == "home")
+    expect(Name(Parse("work")) == "work")
+    expect(Name(Parse("none")) == "none")
+    expect(Name(Parse("public")) == "public")
+    expect(Name(Parse("")) == "public")
+    expect(Name(Parse("office")) == "public")
+    expect(Private(.Home) && Private(.Work))
+    expect(!Private(.Public) && !Private(.None))
+}
+
+test "what is written is what is read" {
+    const dir = scratch("written") + "/sinty-nm"
+    // What an earlier run left is cleared; a missing file is the same.
+    discard linux.RemovePath(dir + "/network-kind")
+    // The mark of a metered network goes the same way.
+    discard linux.RemovePath(dir + "/metered")
+    expect(shown(Read(dir)) == "nothing")
+    Write(dir, .Home, true) else {
+        panic("cannot write")
+    }
+    expect(shown(Read(dir)) == "home" && Metered(dir))
+    Write(dir, .Public, false) else {
+        panic("cannot write again")
+    }
+    expect(shown(Read(dir)) == "public" && !Metered(dir))
+    const stored = fs.ReadTextSync(dir + "/network-kind", 64) else {
+        panic("cannot read the file")
+    }
+    expect(stored == "public\n")
+}
+
+test "on a public network only the cable is admitted" {
+    const dir = scratch("admit")
+    fresh(dir)
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "home")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "work")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "none")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "public")
+    expect(!Admitted(dir, "wlan0"))
+    expect(Admitted(dir, "usb0") && Admitted(dir, "ncm0"))
+    expect(Admitted(dir, "rndis0"))
+}
+
+test "addresses are placed on the link that holds or reaches them" {
+    const dir = scratch("links")
+    fresh(dir)
+    expect(AdmitLocal(dir, "127.0.0.1:7412"))
+    put(dir, "public")
+    expect(!AdmitLocal(dir, "127.0.0.1:7412"))
+    expect(!AdmitPeer(dir, "127.0.0.9:7413"))
+    expect(!AdmitPeer(dir, ""))
+    put(dir, "home")
+    expect(AdmitLocal(dir, "127.0.0.1:7412") && AdmitPeer(dir, ""))
+}

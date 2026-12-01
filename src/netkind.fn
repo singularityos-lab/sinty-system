@@ -1,0 +1,207 @@
+package netkind
+
+import linux
+import std.bytes
+import std.fs
+import std.text
+import texts
+
+// Holds the directory the network manager writes the kind of network
+// into.
+fn Dir() String {
+    "/run/sinty-nm"
+}
+
+// The kind of network the device is on.
+enum Kind {
+    // No network.
+    None
+    // A network of strangers, as a café's.
+    Public
+    // The network at home.
+    Home
+    // The network at work.
+    Work
+}
+
+// Writes a kind the way the network manager stores it.
+fn Name(kind Kind) String {
+    match kind {
+        None: "none"
+        Public: "public"
+        Home: "home"
+        Work: "work"
+    }
+}
+
+// Reads a stored kind. Anything it does not know counts as public, the
+// careful choice.
+fn Parse(value String) Kind {
+    const word = texts.TrimSpace(value)
+    if word == "none" return .None
+    if word == "home" return .Home
+    if word == "work" return .Work
+    .Public
+}
+
+// Tells whether the people on a network of this kind are trusted.
+fn Private(kind Kind) bool {
+    match kind {
+        Home: true
+        Work: true
+        _: false
+    }
+}
+
+fn kindPath(dir String) String {
+    dir + "/network-kind"
+}
+
+fn meteredPath(dir String) String {
+    dir + "/metered"
+}
+
+// Reads the kind of network the manager wrote into a directory; nothing
+// when it has not written one.
+fn Read(dir String) Option<Kind> {
+    const read = fs.ReadTextSync(kindPath(dir), 4096) else {
+        return .None
+    }
+    .Some(Parse(read))
+}
+
+// Tells whether the manager marked the network as metered.
+fn Metered(dir String) bool {
+    const found = linux.Status(meteredPath(dir))
+    match found {
+        Ok(status): true
+        Err(error): false
+    }
+}
+
+fn makeAll(dir String) Result<void, linux.Error> {
+    if dir == "" || dir == "/" return .Ok
+    const found = linux.Status(dir)
+    match found {
+        Ok(status): {
+            return .Ok
+        }
+        Err(error): {}
+    }
+    var at = text.ByteLen(dir)
+    while at > 0 && texts.ByteAt(dir, at - 1) != 47 {
+        at -= 1
+    }
+    if at > 1 {
+        makeAll(texts.Slice(dir, 0, at - 1)) else error {
+            return .Err(error)
+        }
+    }
+    const made = linux.MakeDirectory(dir, 493)
+    match made {
+        Ok: .Ok
+        Err(error): match error {
+            Exists: .Ok
+            _: .Err(error)
+        }
+    }
+}
+
+fn writeFile(path String, content String) Result<void, linux.Error> {
+    const flags = linux.WriteOnlyFlag() |
+        linux.CreateFlag() |
+        linux.TruncateFlag()
+    const descriptor = linux.OpenFile(path, flags, 420) else error {
+        return .Err(error)
+    }
+    var rest = bytes.FromText(content)
+    while true {
+        const size = rest.Len() else {
+            linux.CloseDescriptor(descriptor)
+            return .Err(.Invalid)
+        }
+        if size == 0 break
+        const written = linux.WriteSome(descriptor, rest) else error {
+            linux.CloseDescriptor(descriptor)
+            return .Err(error)
+        }
+        const left = rest.Slice(written, size) else {
+            linux.CloseDescriptor(descriptor)
+            return .Err(.Invalid)
+        }
+        rest = left
+    }
+    linux.CloseDescriptor(descriptor)
+    .Ok
+}
+
+// Stores the kind of network and whether it is metered, replacing the
+// kind at once so a reader never sees half of it.
+fn Write(dir String, kind Kind, metered bool) Result<void, linux.Error> {
+    makeAll(dir) else error {
+        return .Err(error)
+    }
+    const fresh = dir + "/.network-kind"
+    writeFile(fresh, Name(kind) + "\n") else error {
+        return .Err(error)
+    }
+    linux.Rename(fresh, kindPath(dir)) else error {
+        return .Err(error)
+    }
+    if metered return writeFile(meteredPath(dir), "")
+    const removed = linux.RemovePath(meteredPath(dir))
+    match removed {
+        Ok: .Ok
+        Err(error): match error {
+            NotFound: .Ok
+            _: .Err(error)
+        }
+    }
+}
+
+// Tells whether an interface is a cable to another device: USB
+// networking in any of its forms.
+fn Cable(link String) bool {
+    text.StartsWith(link, "usb") ||
+        text.StartsWith(link, "rndis") ||
+        text.StartsWith(link, "ncm")
+}
+
+// Decides on a peer reached over an interface: every peer is let in
+// until the manager has said anything, on a network that is not public,
+// and over a cable.
+fn Admitted(dir String, link String) bool {
+    match Read(dir) {
+        None: true
+        Some(kind): match kind {
+            Public: Cable(link)
+            _: true
+        }
+    }
+}
+
+fn admitThrough(dir String, address String, within bool) bool {
+    match Read(dir) {
+        None: true
+        Some(kind): match kind {
+            Public: {
+                if within return Cable(linux.InterfaceReaching(address))
+                Cable(linux.InterfaceHolding(address))
+            }
+            _: true
+        }
+    }
+}
+
+// Decides on a connection by the local address it reached, with or
+// without a port: refused when it came through a public network, unless
+// over a cable.
+fn AdmitLocal(dir String, local String) bool {
+    admitThrough(dir, local, false)
+}
+
+// Decides on a datagram by its sender, with or without a port: the link
+// is the one whose network holds the sender.
+fn AdmitPeer(dir String, remote String) bool {
+    admitThrough(dir, remote, true)
+}
