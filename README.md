@@ -9,7 +9,8 @@ The TPM of a Sinty device, for Foundation programs, reached through the `sintyke
   call. A missing helper reads as `TPMError.Unavailable`, exit status 1 from `unseal` as
   `WrongPIN`, 75 from `sign` as `LockedOut`.
 - `Unbound` runs the helper without `SINTYKEY_SEAL_PCRS`, so a sealed key does not depend on
-  the boot measurements. `Detailed` words a failure as `seal: exit status 1: <output>`.
+  the boot measurements. `Detailed` words every failure, a wrong PIN and a lockout too, as
+  `unseal: exit status 1: <output>`.
 - `NoTPM` stands for a device without one, `FakeTPM` for one made of software in tests.
 
 ## Use

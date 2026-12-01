@@ -322,8 +322,9 @@ struct HelperTPM implements TPM {
     // Runs the helper without SINTYKEY_SEAL_PCRS, so that what it seals
     // is not bound to the boot measurements.
     Unbound bool
-    // Words a failure as `seal: exit status 1: <what it printed>`
-    // instead of `seal failed (1)`.
+    // Words every failure, a wrong PIN and a lockout too, as
+    // `seal: exit status 1: <what it printed>` instead of
+    // `seal failed (1)`.
     Detailed bool
 
     fn run(self, arguments texts.List) Result<HelperEnd, TPMError> {
@@ -492,7 +493,7 @@ struct HelperTPM implements TPM {
             return .Err(error)
         }
         if ended.Code == 0 return self.take(directory + "/out")
-        if ended.Code == 1 return .Err(.WrongPIN)
+        if ended.Code == 1 && !self.Detailed return .Err(.WrongPIN)
         .Err(.Failed(self.failed("unseal", ended)))
     }
 
@@ -632,7 +633,7 @@ struct HelperTPM implements TPM {
             return .Err(error)
         }
         if ended.Code == 0 return self.take(directory + "/sig")
-        if ended.Code == 75 return .Err(.LockedOut)
+        if ended.Code == 75 && !self.Detailed return .Err(.LockedOut)
         .Err(.Failed(self.failed("sign", ended)))
     }
 }
