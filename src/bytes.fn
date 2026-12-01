@@ -1,0 +1,70 @@
+package sintytpm
+
+import gofiles
+import linux
+import std.bytes
+import std.fs
+import std.text
+import texts
+
+fn byteCount(data bytes.Bytes) u64 {
+    const size = data.Len() else {
+        return 0
+    }
+    size
+}
+
+fn hexByte(value u64) String {
+    const digits = "0123456789abcdef"
+    texts.Slice(digits, value >> 4, (value >> 4) + 1) +
+        texts.Slice(digits, value & 15, (value & 15) + 1)
+}
+
+fn decimalOf(value String) u64 {
+    var out u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        out = out * 10 + (texts.ByteAt(value, index) - 48)
+        index += 1
+    }
+    out
+}
+
+fn zeroBytes(count u64) own bytes.Bytes {
+    var hex = ""
+    var index u64 = 0
+    while index < count {
+        hex += "00"
+        index += 1
+    }
+    const made = texts.FromHex(hex) else {
+        return bytes.FromText("")
+    }
+    made
+}
+
+// Overwrites every file of a scratch directory with zeros, then removes
+// the directory.
+fn wipeDirectory(directory String) void {
+    const names = gofiles.SortedNames(directory)
+    var index = 0
+    while index < names.Len() {
+        const path = directory + "/" + names.At(index)
+        index += 1
+        match linux.Status(path) {
+            Ok(found): {
+                match gofiles.WriteFileMode(path, zeroBytes(found.Size), 384) {
+                    Ok: {}
+                    // The directory goes away below in any case.
+                    Err(reason): {}
+                }
+            }
+            Err(error): {}
+        }
+    }
+    match fs.RemoveTree(directory, 1024, 8) {
+        Ok: {}
+        // A scratch directory that would not go is left, as Go leaves it.
+        Err(problem): {}
+    }
+}

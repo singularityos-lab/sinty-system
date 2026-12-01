@@ -1,0 +1,137 @@
+package sintytpm
+
+import gofiles
+import std.bytes
+import std.env
+import std.fs
+import std.text
+import texts
+
+fn scratch(name String) String {
+    var base = "/tmp"
+    match env.Get("TMPDIR") {
+        Ok(found): match found {
+            Some(value): {
+                base = value
+            }
+            None: {}
+        }
+        Err(problem): {}
+    }
+    const path = base + "/sintytpm-" + name
+    // A directory left by an earlier run is cleared first.
+    discard fs.RemoveTree(path, 1024, 8)
+    gofiles.MakeAll(path, 448) else reason {
+        panic(reason)
+    }
+    path
+}
+
+fn helperIn(name String) own HelperTPM {
+    var made = NewHelperTPM(scratch(name))
+    made.Path = "testdata/helper"
+    made
+}
+
+fn described($result Result<u64, TPMError>) String {
+    match result {
+        Ok(value): texts.FormatUnsigned(value, 10)
+        Err(error): DescribeTPM(error)
+    }
+}
+
+test "a missing helper means there is no TPM" {
+    var missing = NewHelperTPM(scratch("missing"))
+    missing.Path = "/nonexistent/sintykey-tpm"
+    match missing.Fingerprint() {
+        Ok(found): panic("found")
+        Err(error): expect(DescribeTPM(error) == "no TPM")
+    }
+}
+
+test "the helper seals, opens and refuses a wrong PIN" {
+    var helper = helperIn("seal")
+    const sealed = helper.Seal(bytes.FromText("secret"), "1234") else error {
+        panic(DescribeTPM(error))
+    }
+    expect(text.EndsWith(texts.Lossy(sealed.Public), "|C"))
+    const opened = helper.Unseal("1234", sealed.Public, sealed.Private) else e {
+        panic(DescribeTPM(e))
+    }
+    expect(texts.Lossy(opened) == "secret")
+    match helper.Unseal("0000", sealed.Public, sealed.Private) {
+        Ok(found): panic("opened")
+        Err(error): expect(DescribeTPM(error) == "wrong PIN")
+    }
+    expect(gofiles.SortedNames(helper.WorkDir).Len() == 0)
+}
+
+test "an unbound helper runs without the boot measurements" {
+    var helper = helperIn("unbound")
+    helper.Unbound = true
+    const sealed = helper.Seal(bytes.FromText("seed"), "") else error {
+        panic(DescribeTPM(error))
+    }
+    expect(texts.Lossy(sealed.Public) == "unset|C")
+    var bound = helperIn("bound")
+    const kept = bound.Seal(bytes.FromText("seed"), "") else error {
+        panic(DescribeTPM(error))
+    }
+    var wanted = "unset|C"
+    match env.Get("SINTYKEY_SEAL_PCRS") {
+        Ok(found): match found {
+            Some(value): {
+                wanted = value + "|C"
+            }
+            None: {}
+        }
+        Err(problem): {}
+    }
+    expect(texts.Lossy(kept.Public) == wanted)
+}
+
+test "counters and the fingerprint are read from what the helper prints" {
+    var helper = helperIn("counters")
+    const print = helper.Fingerprint() else error {
+        panic(DescribeTPM(error))
+    }
+    expect(print == "abc123")
+    expect(described(helper.NewCounter()) == "25165840")
+    expect(described(helper.Counter(25165840)) == "7")
+    expect(described(helper.Bump(25165840)) == "counter-bump failed (3)")
+    helper.Detailed = true
+    const detailed = "counter-bump: exit status 3: no space left"
+    expect(described(helper.Bump(25165840)) == detailed)
+}
+
+test "the fake TPM seals per computer and PIN and counts" {
+    var here = NewFakeTPM("pc-a")
+    var there = NewFakeTPM("pc-b")
+    const sealed = here.Seal(bytes.FromText("key"), "1234") else error {
+        panic(DescribeTPM(error))
+    }
+    const opened = here.Unseal("1234", sealed.Public, sealed.Private) else e {
+        panic(DescribeTPM(e))
+    }
+    expect(texts.Lossy(opened) == "key")
+    match there.Unseal("1234", sealed.Public, sealed.Private) {
+        Ok(found): panic("opened elsewhere")
+        Err(error): expect(DescribeTPM(error) == "wrong PIN")
+    }
+    expect(there.Failures == 1)
+    const index = here.NewCounter() else error {
+        panic(DescribeTPM(error))
+    }
+    expect(described(here.Bump(index)) == "1")
+    expect(described(here.Counter(index)) == "1")
+    expect(described(here.Counter(99)) == "no such counter")
+}
+
+test "a computer without a TPM refuses everything" {
+    var none = NewNoTPM()
+    expect(described(none.NewCounter()) == "no TPM")
+    match none.Seal(bytes.FromText("key"), "") {
+        Ok(found): panic("sealed")
+        Err(error): expect(DescribeTPM(error) == "no TPM")
+    }
+}

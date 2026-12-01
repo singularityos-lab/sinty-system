@@ -1,0 +1,10 @@
+#!/bin/sh
+case "$1" in
+seal) cp "$2" "$5"; printf '%s|%s' "${SINTYKEY_SEAL_PCRS-unset}" "$LC_ALL" > "$4" ;;
+unseal) [ "$(cat "$2")" = "1234" ] || exit 1; cp "$4" "$5" ;;
+ek-fingerprint) echo "  abc123  " ;;
+counter-define) echo 0x01800010 ;;
+counter-read) echo 7 ;;
+counter-bump) echo "no space left" >&2; exit 3 ;;
+*) exit 2 ;;
+esac

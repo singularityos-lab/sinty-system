@@ -1,0 +1,15 @@
+format foundation.lock/v1
+root sintytpm 0.1.0
+target linux
+package crypto 0.1.1 sha256:2c7ac841d0842e56b7af64fe2b4f42439a434c3202967a3ae72bcb4babe7788e registry foundation
+package gofiles 0.1.0 sha256:bf95fbbed8e03f9165592918bfd66fdeef0545268ad8651fd9a74783b6ff7c3c registry foundation
+package linux 0.1.36 sha256:05e958f7f9e0ed3f7fd9af3b977aa99008ecedb709e36ff7a0efd0cccbaff74d registry foundation
+package texts 0.1.9 sha256:8f044f3feb498baadd5580f290e4e779ba99f6a2cadf881648b786bbd4f8a5c3 registry foundation
+edge crypto texts
+edge gofiles linux
+edge gofiles texts
+edge linux texts
+edge sintytpm crypto
+edge sintytpm gofiles
+edge sintytpm linux
+edge sintytpm texts
