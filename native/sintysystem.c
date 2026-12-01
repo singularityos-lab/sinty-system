@@ -1,4 +1,4 @@
-/* Calls into the Sinty system library for Foundation programs. */
+/* Calls into the Sinty system library. */
 
 #include <errno.h>
 #include <stddef.h>

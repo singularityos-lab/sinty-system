@@ -1,6 +1,6 @@
 format foundation.package/v1
 name sintysystem
-version 0.1.0
+version 0.1.1
 language 1
 fcs strict
 source src
@@ -8,3 +8,7 @@ test_source tests
 native_source native/sintysystem.c target linux
 native_link sinty-system-core target linux
 foreign c sintysystem-native 0.1.0 path native abi c/v1
+dependency crypto ^0.1.1 registry foundation
+dependency gofiles ^0.1.0 registry foundation
+dependency linux ^0.1.36 registry foundation
+dependency texts ^0.1.9 registry foundation

@@ -1,0 +1,37 @@
+package sintysystem
+
+import std.bytes
+import std.text
+import texts
+
+test "bytes are written in Crockford base32 groups of five" {
+    const raw = texts.FromHex("a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5") else {
+        fail("the bytes were not read")
+        return
+    }
+    expect(RecoveryCodeOf(raw) == "MPJTB-9D5MP-JTB9D-5MPJT-B9D5M")
+    expect(RecoveryCodeOf(bytes.FromText("")) == "")
+}
+
+test "a typedCode code is read the way it was meant" {
+    const typedCode = NormalizeRecoveryCode("ab cd-ef ghij-klmno pqéz")
+    const wanted = "41424344452d464748314a2d4b314d4e302d5051e95a"
+    expect(texts.Hex(typedCode) == wanted)
+    const written = NormalizeRecoveryCode("mpjtb 9d5mp jtb9d 5mpjt b9d5m")
+    expect(texts.Lossy(written) == "MPJTB-9D5MP-JTB9D-5MPJT-B9D5M")
+    expect(texts.Hex(NormalizeRecoveryCode("")) == "")
+}
+
+test "new codes have 25 characters in five groups" {
+    const code = NewRecoveryCode() else {
+        fail("no code was made")
+        return
+    }
+    expect(text.ByteLen(code) == 29)
+    expect(texts.Lossy(NormalizeRecoveryCode(code)) == code)
+    const other = NewRecoveryCode() else {
+        fail("no code was made")
+        return
+    }
+    expect(code != other)
+}

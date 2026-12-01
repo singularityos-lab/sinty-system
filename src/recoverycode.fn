@@ -1,0 +1,102 @@
+package sintysystem
+
+import std.bytes
+import std.text
+import texts
+
+// Tells why a code could not be made.
+enum RecoveryCodeError {
+    // The random source of the system failed.
+    Failed
+}
+
+// Says in words what went wrong.
+fn DescribeRecoveryCode(error RecoveryCodeError) String {
+    match error {
+        Failed: "the random source failed"
+    }
+}
+
+// Makes a recovery code: 16 random bytes in Crockford base32, in groups
+// of five characters joined by dashes.
+fn NewRecoveryCode() Result<String, RecoveryCodeError> {
+    const raw = bytes.Random(16) else {
+        return .Err(.Failed)
+    }
+    .Ok(RecoveryCodeOf(raw))
+}
+
+// Writes bytes as a recovery code, the way `NewRecoveryCode` does. Bits
+// left over at the end that do not fill a character are dropped.
+fn RecoveryCodeOf(raw bytes.Bytes) String {
+    const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    var out = ""
+    var gathered u64 = 0
+    var bits u64 = 0
+    var emitted u64 = 0
+    var index u64 = 0
+    const size = raw.Len() else {
+        return out
+    }
+    while index < size {
+        const value = raw.At(index) else {
+            return out
+        }
+        gathered = ((gathered << 8) | value) & 4294967295
+        bits += 8
+        while bits >= 5 {
+            bits -= 5
+            if emitted != 0 && emitted % 5 == 0 {
+                out += "-"
+            }
+            const digit = (gathered >> bits) & 31
+            out += texts.Slice(alphabet, digit, digit + 1)
+            emitted += 1
+        }
+        index += 1
+    }
+    out
+}
+
+// Turns a typed recovery code into the bytes it stands for: letters in
+// upper case, spaces and dashes dropped, O read as 0 and I and L as 1, in
+// groups of five. A character beyond ASCII counts as the low byte of its
+// code point, so a code typed with a stray accent still derives a key,
+// only not the right one.
+fn NormalizeRecoveryCode(code String) own bytes.Bytes {
+    var hex = ""
+    var count u64 = 0
+    var at u64 = 0
+    const size = text.ByteLen(code)
+    while at < size {
+        const read = texts.RuneAt(code, at)
+        at += read.Width
+        const value = typedCode(read.Code)
+        if value == 32 || value == 45 continue
+        if count != 0 && count % 5 == 0 {
+            hex += "2d"
+        }
+        hex += codeHexByte(value & 255)
+        count += 1
+    }
+    const made = texts.FromHex(hex) else {
+        return bytes.FromText("")
+    }
+    made
+}
+
+fn typedCode(code u64) u64 {
+    var value = code
+    if value >= 97 && value <= 122 {
+        value -= 32
+    }
+    if value == 79 return 48
+    if value == 73 || value == 76 return 49
+    value
+}
+
+fn codeHexByte(value u64) String {
+    const digits = "0123456789abcdef"
+    texts.Slice(digits, value >> 4, (value >> 4) + 1) +
+        texts.Slice(digits, value & 15, (value & 15) + 1)
+}

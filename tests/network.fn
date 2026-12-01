@@ -1,0 +1,101 @@
+package sintysystem
+
+import linux
+import std.env
+import std.fs
+import std.text
+
+fn networkScratch(name String) String {
+    var base = "/tmp"
+    const configured = env.Get("TMPDIR") else {
+        return base + "/sintysystem-network-" + name
+    }
+    match configured {
+        Some(path): {
+            base = text.Copy(path)
+        }
+        None: {}
+    }
+    base + "/sintysystem-network-" + name
+}
+
+fn put(dir String, content String) void {
+    writeWhole(dir + "/network-kind", content) else {
+        panic("cannot write the kind")
+    }
+}
+
+fn fresh(dir String) void {
+    makeDirectories(dir) else {
+        panic("cannot make the directory")
+    }
+    // A kind left by an earlier run is removed; none is the same.
+    discard linux.RemovePath(dir + "/network-kind")
+}
+
+fn shown(found Option<NetworkKind>) String {
+    match found {
+        None: "nothing"
+        Some(kind): NetworkKindName(kind)
+    }
+}
+
+test "unknown kinds count as public" {
+    expect(NetworkKindName(ParseNetworkKind("home\n")) == "home")
+    expect(NetworkKindName(ParseNetworkKind("work")) == "work")
+    expect(NetworkKindName(ParseNetworkKind("none")) == "none")
+    expect(NetworkKindName(ParseNetworkKind("public")) == "public")
+    expect(NetworkKindName(ParseNetworkKind("")) == "public")
+    expect(NetworkKindName(ParseNetworkKind("office")) == "public")
+    expect(PrivateNetwork(.Home) && PrivateNetwork(.Work))
+    expect(!PrivateNetwork(.Public) && !PrivateNetwork(.None))
+}
+
+test "what is written is what is read" {
+    const dir = networkScratch("written") + "/sinty-nm"
+    // What an earlier run left is cleared; a missing file is the same.
+    discard linux.RemovePath(dir + "/network-kind")
+    // The mark of a metered network goes the same way.
+    discard linux.RemovePath(dir + "/metered")
+    expect(shown(ReadNetworkKind(dir)) == "nothing")
+    WriteNetworkKind(dir, .Home, true) else {
+        panic("cannot write")
+    }
+    expect(shown(ReadNetworkKind(dir)) == "home" && NetworkMetered(dir))
+    WriteNetworkKind(dir, .Public, false) else {
+        panic("cannot write again")
+    }
+    expect(shown(ReadNetworkKind(dir)) == "public" && !NetworkMetered(dir))
+    const stored = fs.ReadTextSync(dir + "/network-kind", 64) else {
+        panic("cannot read the file")
+    }
+    expect(stored == "public\n")
+}
+
+test "on a public network only the cable is admitted" {
+    const dir = networkScratch("admit")
+    fresh(dir)
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "home")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "work")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "none")
+    expect(Admitted(dir, "wlan0"))
+    put(dir, "public")
+    expect(!Admitted(dir, "wlan0"))
+    expect(Admitted(dir, "usb0") && Admitted(dir, "ncm0"))
+    expect(Admitted(dir, "rndis0"))
+}
+
+test "addresses are placed on the link that holds or reaches them" {
+    const dir = networkScratch("links")
+    fresh(dir)
+    expect(AdmitLocal(dir, "127.0.0.1:7412"))
+    put(dir, "public")
+    expect(!AdmitLocal(dir, "127.0.0.1:7412"))
+    expect(!AdmitPeer(dir, "127.0.0.9:7413"))
+    expect(!AdmitPeer(dir, ""))
+    put(dir, "home")
+    expect(AdmitLocal(dir, "127.0.0.1:7412") && AdmitPeer(dir, ""))
+}
