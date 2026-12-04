@@ -25,3 +25,17 @@ test "what is missing is told as an error, not as a crash" {
         Err(error): expect(Describe(error) != "")
     }
 }
+
+test "unit names and service actions cannot contain NUL" {
+    match ServiceState("sinty.service\0ignored") {
+        Ok(value): {
+            discard value
+            fail("expected an invalid service name")
+        }
+        Err(error): expect(Describe(error) == "invalid argument")
+    }
+    match ControlService("stop\0ignored", "nonexistent.service") {
+        Ok: fail("expected an invalid service action")
+        Err(error): expect(Describe(error) == "invalid argument")
+    }
+}

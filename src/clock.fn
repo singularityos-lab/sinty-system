@@ -1,0 +1,130 @@
+package sintysystem
+
+// The clock state record in sinty-system/v1.h.
+@layout(c)
+struct ClockState {
+    // Reports whether the clock follows a time source.
+    Synchronized i32
+    // Stores the kernel time state.
+    State i32
+    // Holds the kernel status flags.
+    Status u32
+    // Reserves space before the offset.
+    Pad u32
+    // Gives the offset in nanoseconds.
+    OffsetNS i64
+    // Gives the maximum error in microseconds.
+    MaxErrorUS i64
+    // Gives the estimated error in microseconds.
+    EstErrorUS i64
+}
+
+// The clock chip record in sinty-system/v1.h.
+@layout(c)
+struct RtcTime {
+    // Holds the full calendar year.
+    Year i32
+    // Counts the month from 1.
+    Month i32
+    // Counts the day of the month from 1.
+    Day i32
+    // Counts the hour from 0.
+    Hour i32
+    // Counts the minute from 0.
+    Minute i32
+    // Counts the second from 0.
+    Second i32
+}
+
+extern c fn readClock(out *ClockState) i32 as sinty_time_clock
+extern c fn readRTC(out *RtcTime) i32 as sinty_time_rtc_read
+extern c fn writeRTC(time *const RtcTime) i32 as sinty_time_rtc_write
+
+// Reports whether the kernel holds the clock of the system to be
+// synchronized with a time source.
+fn ClockSynchronized() Result<bool, Error> {
+    var state = ClockState {
+        Synchronized = 0
+        State = 0
+        Status = 0
+        Pad = 0
+        OffsetNS = 0
+        MaxErrorUS = 0
+        EstErrorUS = 0
+    }
+    var code i32 = 0
+    // SAFETY: The library writes one SintyClockState into this local.
+    unsafe {
+        code = readClock(addressOf(state))
+    }
+    if code < 0 return .Err(errorFor(-code))
+    .Ok(state.Synchronized != 0)
+}
+
+// What the clock chip of the machine shows: a date and a time of day
+// with no time zone.
+struct ChipTime {
+    // Holds the year in full, as in 2026.
+    Year i64
+    // Counts from 1 for January.
+    Month i64
+    // Counts the day of the month from 1.
+    Day i64
+    // Counts the hour from 0 to 23.
+    Hour i64
+    // Counts the minute from 0 to 59.
+    Minute i64
+    // Counts the second from 0 to 59.
+    Second i64
+}
+
+// Reads the clock chip of the machine.
+fn ReadChip() Result<ChipTime, Error> {
+    var moment = RtcTime {
+        Year = 0
+        Month = 0
+        Day = 0
+        Hour = 0
+        Minute = 0
+        Second = 0
+    }
+    var code i32 = 0
+    // SAFETY: The library writes one SintyRtcTime into this local.
+    unsafe {
+        code = readRTC(addressOf(moment))
+    }
+    if code < 0 return .Err(errorFor(-code))
+    .Ok(ChipTime {
+        Year = i64.From(moment.Year)
+        Month = i64.From(moment.Month)
+        Day = i64.From(moment.Day)
+        Hour = i64.From(moment.Hour)
+        Minute = i64.From(moment.Minute)
+        Second = i64.From(moment.Second)
+    })
+}
+
+// Sets the clock chip of the machine.
+fn WriteChip(moment ChipTime) Result<void, Error> {
+    const year = i32.From(moment.Year) else { return .Err(.Invalid) }
+    const month = i32.From(moment.Month) else { return .Err(.Invalid) }
+    const day = i32.From(moment.Day) else { return .Err(.Invalid) }
+    const hour = i32.From(moment.Hour) else { return .Err(.Invalid) }
+    const minute = i32.From(moment.Minute) else { return .Err(.Invalid) }
+    const second = i32.From(moment.Second) else { return .Err(.Invalid) }
+    const time = RtcTime {
+        Year = year
+        Month = month
+        Day = day
+        Hour = hour
+        Minute = minute
+        Second = second
+    }
+    var code i32 = 0
+    // SAFETY: The library reads the local SintyRtcTime during the call.
+    unsafe {
+        code = writeRTC(addressOf(time))
+    }
+    if code < 0 return .Err(errorFor(-code))
+    .Ok
+}

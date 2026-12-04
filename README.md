@@ -30,9 +30,10 @@ machine, the kind of network the device is on, its TPM and recovery codes.
   person typed into the bytes a key is derived from: case, spaces and dashes do not matter, and
   O, I and L are read as 0, 1 and 1.
 
-The clock and service calls go through `libsinty-system-core`, which ships with
-[libsingularity](https://github.com/singularityos-lab/libsingularity); the library and its header
-`sinty-system/v1.h` must be installed where the program is built.
+The clock and service calls bind directly to the C ABI of `libsinty-system-core`, which ships
+with [libsingularity](https://github.com/singularityos-lab/libsingularity). Install the shared
+library before linking applications that use this package. The package source and its tests
+live in `src/` and `tests/`.
 
 ## Use
 
@@ -40,7 +41,7 @@ Use Foundation 1.2.0 or later within the 1.x series. Network policy, TPM access 
 are part of this package. The standalone package versions remain available for existing lockfiles.
 
 ```
-dependency sintysystem ^0.2.0 registry foundation
+dependency sintysystem ^0.2.1 registry foundation
 ```
 
 ```foundation

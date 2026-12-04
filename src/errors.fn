@@ -1,0 +1,31 @@
+package sintysystem
+
+// Why the system library could not do what it was asked.
+enum Error {
+    // The thing asked about is not there: no clock chip, no service
+    // manager.
+    NotFound
+    // This user may not do it.
+    Permission
+    // The arguments make no sense.
+    Invalid
+    // The kernel gave another error, kept as its number.
+    Other(i32)
+}
+
+fn errorFor(code i32) Error {
+    if code == 2 || code == 6 || code == 19 return .NotFound
+    if code == 1 || code == 13 return .Permission
+    if code == 22 return .Invalid
+    .Other(code)
+}
+
+// Says an error in a few words for a log line.
+fn Describe(error Error) String {
+    match error {
+        NotFound: "not available"
+        Permission: "permission denied"
+        Invalid: "invalid argument"
+        Other(code): "system error"
+    }
+}

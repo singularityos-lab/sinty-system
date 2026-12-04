@@ -1,0 +1,106 @@
+package sintysystem
+
+import std.bytes
+import std.text
+
+fn emptyServiceName() [256]u8 {
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ]
+}
+
+fn emptyServiceState() [64]u8 {
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ]
+}
+
+extern c fn controlUnit(
+    command *const u8,
+    unit *const u8
+) i32 as sinty_service_control
+extern c fn readUnit(
+    unit *const u8,
+    state *u8,
+    capacity usize
+) i32 as sinty_service_state
+
+fn copyServiceName(value String, &buffer [u8]) bool {
+    const size = text.ByteLen(value)
+    if size >= u64.From(len(buffer)) return false
+    var index usize = 0
+    const count = usize.From(size)
+    while index < count {
+        const offset = u64.From(index)
+        const byte = text.ByteAt(value, offset) else { return false }
+        if byte == 0 return false
+        const character = u8.From(byte) else { return false }
+        buffer[index] = character
+        index += 1
+    }
+    buffer[count] = 0
+    true
+}
+
+// Asks the service manager to do something with a unit: `start`, `stop`,
+// `restart`.
+fn ControlService(verb String, unit String) Result<void, Error> {
+    var command = emptyServiceName()
+    var name = emptyServiceName()
+    if !copyServiceName(verb, &command) || !copyServiceName(unit, &name) {
+        return .Err(.Invalid)
+    }
+    var code i32 = 0
+    // SAFETY: Both local buffers are NUL-terminated and live for the call.
+    unsafe {
+        code = controlUnit(addressOf(command[0]), addressOf(name[0]))
+    }
+    if code < 0 return .Err(errorFor(-code))
+    .Ok
+}
+
+// Asks the service manager for the state of a unit, such as `active` or
+// `inactive`.
+fn ServiceState(unit String) Result<String, Error> {
+    var name = emptyServiceName()
+    if !copyServiceName(unit, &name) return .Err(.Invalid)
+    var state = emptyServiceState()
+    var code i32 = 0
+    // SAFETY: The name is terminated and the output has 64 writable bytes.
+    unsafe {
+        code = readUnit(addressOf(name[0]), addressOf(state[0]), 64)
+    }
+    if code < 0 return .Err(errorFor(-code))
+    var size usize = 0
+    while size < 63 && state[size] != 0 {
+        if state[size] >= 128 { state[size] = 63 }
+        size += 1
+    }
+    const length = u64.From(size)
+    // SAFETY: The first size bytes are initialized and copied before return.
+    unsafe {
+        const value = bytes.CopyFromRaw(addressOf(state[0]), length) else {
+            return .Err(.Invalid)
+        }
+        const output = value.Text() else { return .Err(.Invalid) }
+        return .Ok(output)
+    }
+}
