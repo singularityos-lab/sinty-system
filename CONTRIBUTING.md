@@ -8,7 +8,7 @@ Thanks for your interest in contributing!
 git clone https://github.com/singularityos-lab/sinty-system
 cd sinty-system
 foundation check .
-foundation test .
+foundation test . --backend c
 foundationc lint .
 ```
 

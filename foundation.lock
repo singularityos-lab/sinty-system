@@ -1,11 +1,11 @@
 format foundation.lock/v1
-root sintysystem 0.1.1
+root sintysystem 0.2.0
 target linux
 foreign c sintysystem-native 0.1.0 path native abi c/v1 sha256:dfd0724a1652d4dc9266930a07f388d2b851efc57d0364c7010844215b14cc2d
 package crypto 0.1.2 sha256:73e214238c73be259168b129bf51ae8c4cf19014cea6566144edcfbef7e03b9f registry foundation
 package gofiles 0.1.2 sha256:358662abe731e30ddad0f557f7c1d3b2ce46218be0121935b1ef2f8a723f5bbe registry foundation
-package linux 0.1.39 sha256:cfd25871735c00d083596fa07ee87df71d57ab39e2208bb71e282df93138b701 registry foundation
-package texts 0.1.10 sha256:97d0feefaf134bf1433d5f47a35e7d445bd59e39d1b589bfd3e10bf91e3e88d3 registry foundation
+package linux 0.1.48 sha256:846a42f63bad7f616ca014f0ae6982b6533c4b643cebb2b289f2f0b27afbd05f registry foundation
+package texts 0.1.12 sha256:710e8f7967aab038677ca0b43d8e9c177cdc8e8055352593f8875a2b720a1ee4 registry foundation
 edge crypto texts
 edge gofiles linux
 edge gofiles texts

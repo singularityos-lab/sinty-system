@@ -36,8 +36,11 @@ The clock and service calls go through `libsinty-system-core`, which ships with
 
 ## Use
 
+Use Foundation 1.2.0 or later within the 1.x series. Network policy, TPM access and recovery codes
+are part of this package. The standalone package versions remain available for existing lockfiles.
+
 ```
-dependency sintysystem ^0.1.1 registry foundation
+dependency sintysystem ^0.2.0 registry foundation
 ```
 
 ```foundation
