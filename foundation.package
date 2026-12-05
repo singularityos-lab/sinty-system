@@ -1,6 +1,6 @@
 format foundation.package/v1
 name sintysystem
-version 0.2.1
+version 0.2.2
 sdk ^1.2.0
 fcs strict
 target linux
@@ -11,5 +11,5 @@ native_name sintysystem
 native_link sinty-system-core target linux
 dependency crypto ^0.1.1 registry foundation
 dependency gofiles ^0.1.0 registry foundation
-dependency linux ^0.1.48 registry foundation
+dependency linux ^0.2.3 registry foundation
 dependency texts ^0.1.9 registry foundation
